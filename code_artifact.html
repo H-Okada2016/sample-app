@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>発表者ランダム選出ルーレット</title>
+    <!-- Google Fonts: 親しみやすく視認性の高い丸ゴシック体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* CSS変数によるカラーパレット定義 */
+        :root {
+            --bg-gradient-start: #f0f4ff;
+            --bg-gradient-end: #e2e8f0;
+            --card-bg: #ffffff;
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --primary-shadow: #312e81;
+            --accent: #f59e0b;
+            --accent-glow: rgba(245, 158, 11, 0.4);
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border-color: #cbd5e1;
+            --success: #10b981;
+        }
+
+        /* リセットと基本スタイル */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            overflow-x: hidden;
+        }
+
+        /* 紙吹雪用キャンバス（全画面固定・クリック透過） */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* メインコンテナ */
+        .app-container {
+            background: var(--card-bg);
+            width: 100%;
+            max-width: 540px;
+            border-radius: 28px;
+            padding: 2rem 1.75rem;
+            box-shadow: 0 20px 40px -15px rgba(30, 41, 59, 0.15), 
+                        0 0 0 1px rgba(255, 255, 255, 0.8) inset;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* ヘッダー */
+        header {
+            margin-bottom: 1.5rem;
+        }
+
+        .badge {
+            display: inline-block;
+            background: #eef2ff;
+            color: var(--primary);
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 0.35rem 1rem;
+            border-radius: 999px;
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.05em;
+        }
+
+        h1 {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: var(--text-main);
+            letter-spacing: -0.02em;
+        }
+
+        /* 抽選ステージ（メインディスプレイ） */
+        .stage-wrapper {
+            background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+            border: 3px solid var(--border-color);
+            border-radius: 20px;
+            padding: 1.5rem 1rem;
+            margin-bottom: 1.5rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 抽選中のスタイル */
+        .stage-wrapper.rolling {
+            border-color: var(--primary);
+            box-shadow: 0 0 25px rgba(79, 70, 229, 0.25);
+            background: #eef2ff;
+        }
+
+        /* 当選決定時のスタイル */
+        .stage-wrapper.winner {
+            border-color: var(--accent);
+            background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+            box-shadow: 0 10px 30px var(--accent-glow);
+        }
+
+        .order-label {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+            height: 1.4rem;
+            transition: color 0.3s;
+        }
+
+        .stage-wrapper.winner .order-label {
+            color: #d97706;
+        }
+
+        /* ルーレット盤面コンテナ */
+        .roulette-container {
+            position: relative;
+            width: 260px;
+            height: 260px;
+            margin: 0.5rem auto 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 上部の矢印（ポインター） */
+        .roulette-pointer {
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 14px solid transparent;
+            border-right: 14px solid transparent;
+            border-top: 26px solid #ef4444;
+            filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.25));
+            z-index: 20;
+            transform-origin: 50% 4px;
+        }
+
+        /* 針がピンに当たるアニメーション */
+        @keyframes pointerTick {
+            0% { transform: translateX(-50%) rotate(0deg); }
+            40% { transform: translateX(-50%) rotate(-18deg); }
+            100% { transform: translateX(-50%) rotate(0deg); }
+        }
+
+        .pointer-tick {
+            animation: pointerTick 0.12s ease-out;
+        }
+
+        #roulette-canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 10px 25px rgba(30, 41, 59, 0.2), 0 0 0 6px #ffffff;
+        }
+
+        /* 当選者名バナー */
+        .presenter-name {
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: var(--text-main);
+            min-height: 2.4rem;
+            line-height: 1.2;
+            letter-spacing: 0.05em;
+        }
+
+        .presenter-name .honorific {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-left: 0.25rem;
+            color: var(--text-muted);
+        }
+
+        /* アニメーション定義 */
+        @keyframes popIn {
+            0% {
+                transform: scale(0.4) rotate(-4deg);
+                opacity: 0;
+            }
+            60% {
+                transform: scale(1.12) rotate(2deg);
+                opacity: 1;
+            }
+            80% {
+                transform: scale(0.96) rotate(-1deg);
+            }
+            100% {
+                transform: scale(1) rotate(0deg);
+            }
+        }
+
+        .animate-pop {
+            animation: popIn 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* アクションボタン（3D風プッシュボタン） */
+        .controls {
+            display: flex;
+            gap: 0.75rem;
+            justify-content: center;
+            margin-bottom: 2rem;
+        }
+
+        button {
+            font-family: inherit;
+            font-weight: 800;
+            border: none;
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        .btn-pick {
+            background: var(--primary);
+            color: white;
+            font-size: 1.25rem;
+            padding: 1rem 2.5rem;
+            box-shadow: 0 6px 0 var(--primary-shadow), 0 12px 20px rgba(79, 70, 229, 0.3);
+            flex: 1;
+            max-width: 280px;
+        }
+
+        .btn-pick:hover:not(:disabled) {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 var(--primary-shadow), 0 15px 25px rgba(79, 70, 229, 0.35);
+        }
+
+        .btn-pick:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 var(--primary-shadow), 0 4px 10px rgba(79, 70, 229, 0.2);
+        }
+
+        .btn-pick:disabled {
+            background: #94a3b8;
+            box-shadow: 0 4px 0 #64748b;
+            cursor: not-allowed;
+            transform: translateY(2px);
+        }
+
+        .btn-reset {
+            background: #f1f5f9;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            padding: 1rem 1.25rem;
+            box-shadow: 0 4px 0 #cbd5e1;
+        }
+
+        .btn-reset:hover:not(:disabled) {
+            background: #e2e8f0;
+            color: var(--text-main);
+        }
+
+        .btn-reset:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #cbd5e1;
+        }
+
+        /* 候補者ステータス＆発表順リスト */
+        .status-section {
+            text-align: left;
+            border-top: 2px dashed #e2e8f0;
+            padding-top: 1.5rem;
+        }
+
+        .status-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .candidate-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 0.75rem;
+            list-style: none;
+        }
+
+        .candidate-card {
+            background: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 0.75rem 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.3s ease;
+        }
+
+        /* 選出済みのカードスタイル */
+        .candidate-card.selected {
+            background: #ecfdf5;
+            border-color: var(--success);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.12);
+        }
+
+        .candidate-name {
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: var(--text-main);
+        }
+
+        .candidate-card.selected .candidate-name {
+            color: #065f46;
+        }
+
+        .order-badge {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #e2e8f0;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .candidate-card.selected .order-badge {
+            background: var(--success);
+            color: white;
+            transform: scale(1.1);
+        }
+
+        /* サウンド切替ボタン */
+        .sound-toggle {
+            position: absolute;
+            top: 1.25rem;
+            right: 1.25rem;
+            background: #f1f5f9;
+            color: var(--text-muted);
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            padding: 0;
+            font-size: 1.1rem;
+        }
+
+        .sound-toggle:hover {
+            background: #e2e8f0;
+            color: var(--text-main);
+        }
+
+        /* レスポンシブ調整 */
+        @media (max-width: 480px) {
+            .app-container {
+                padding: 1.5rem 1.25rem;
+            }
+            h1 {
+                font-size: 1.45rem;
+            }
+            .roulette-container {
+                width: 220px;
+                height: 220px;
+            }
+            .presenter-name {
+                font-size: 1.55rem;
+            }
+            .btn-pick {
+                font-size: 1.1rem;
+                padding: 0.9rem 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 紙吹雪アニメーション用キャンバス -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <main class="app-container">
+        <!-- 効果音ON/OFF切替ボタン -->
+        <button id="sound-btn" class="sound-toggle" title="効果音のオン/オフ" aria-label="効果音の切り替え">
+            🔊
+        </button>
+
+        <header>
+            <span class="badge">PRESENTATION ORDER</span>
+            <h1>発表者ランダム選出</h1>
+        </header>
+
+        <!-- 抽選結果表示エリア -->
+        <section id="stage" class="stage-wrapper" aria-live="polite">
+            <div id="order-label" class="order-label">ボタンを押してルーレットを回そう！</div>
+            
+            <!-- 円盤ルーレット -->
+            <div class="roulette-container">
+                <div id="roulette-pointer" class="roulette-pointer"></div>
+                <canvas id="roulette-canvas" width="520" height="520"></canvas>
+            </div>
+
+            <div id="presenter-display" class="presenter-name">準備完了</div>
+        </section>
+
+        <!-- 操作ボタン -->
+        <div class="controls">
+            <button id="pick-btn" class="btn-pick">
+                <span>🎲 選出する</span>
+            </button>
+            <button id="reset-btn" class="btn-reset" title="最初からやり直す">
+                🔄 リセット
+            </button>
+        </div>
+
+        <!-- 候補者5名のリストと選出状況 -->
+        <section class="status-section">
+            <div class="status-header">
+                <span>発表候補者（全5名）</span>
+                <span id="remaining-count">残り 5 名</span>
+            </div>
+            <ul id="candidate-list" class="candidate-list">
+                <!-- JavaScriptで動的に生成されます -->
+            </ul>
+        </section>
+    </main>
+
+    <script>
+        /**
+         * 発表者ランダム選出アプリケーション（ルーレット版）
+         * 5名の候補者を円盤ルーレットに配置し、回転アニメーションと
+         * Web Audio APIによる抽選BGM・効果音、紙吹雪で演出します。
+         */
+        (function() {
+            const SURNAME_POOL = [
+                '佐藤', '鈴木', '高橋', '田中', '伊藤',
+                '渡辺', '山本', '中村', '小林', '加藤',
+                '吉田', '山田', '佐々木', '山口', '松本'
+            ];
+
+            // ルーレットの各マスのカラーパレット（5色）
+            const WHEEL_COLORS = [
+                '#4f46e5', // インディゴ
+                '#06b6d4', // シアン
+                '#10b981', // エメラルド
+                '#f59e0b', // アンバー
+                '#ec4899'  // ピンク
+            ];
+
+            // アプリケーションの状態管理
+            let candidates = [];       // 全5名の候補者 { id, name, order, color }
+            let remainingPool = [];    // 未選出の候補者リスト
+            let currentOrder = 0;      // 現在の発表順（1〜5）
+            let isAnimating = false;   // アニメーション中フラグ
+            let soundEnabled = true;   // 効果音・音楽フラグ
+            let audioCtx = null;       // Web Audio API コンテキスト
+            let bgmTimer = null;       // 抽選中BGMのインターバルID
+            let currentRotation = 0;   // ルーレットの現在の回転角度（ラジアン）
+
+            // DOM要素の参照
+            const stageEl = document.getElementById('stage');
+            const orderLabelEl = document.getElementById('order-label');
+            const presenterDisplayEl = document.getElementById('presenter-display');
+            const pickBtn = document.getElementById('pick-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const candidateListEl = document.getElementById('candidate-list');
+            const remainingCountEl = document.getElementById('remaining-count');
+            const soundBtn = document.getElementById('sound-btn');
+            const pointerEl = document.getElementById('roulette-pointer');
+
+            // ルーレット描画用キャンバス
+            const wheelCanvas = document.getElementById('roulette-canvas');
+            const wheelCtx = wheelCanvas.getContext('2d');
+
+            /**
+             * Web Audio API 初期化
+             */
+            function initAudio() {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            }
+
+            /**
+             * 抽選中の軽快なBGM音楽を再生する
+             * ワクワク感のあるシンセサイザーのループフレーズを生成
+             */
+            function startRouletteBGM() {
+                stopRouletteBGM();
+                if (!soundEnabled) return;
+
+                try {
+                    initAudio();
+                    // 軽快なマーチ・クイズ風のメロディ音階（Hz）
+                    const melody = [
+                        523.25, 659.25, 783.99, 659.25, // ド ミ ソ ミ
+                        587.33, 698.46, 880.00, 698.46, // レ ファ ラ ファ
+                        659.25, 783.99, 1046.50, 783.99, // ミ ソ ド(高) ソ
+                        587.33, 783.99, 493.88, 587.33  // レ ソ シ レ
+                    ];
+                    const bassLine = [
+                        261.63, 196.00, 261.63, 196.00,
+                        293.66, 220.00, 293.66, 220.00,
+                        329.63, 261.63, 329.63, 261.63,
+                        392.00, 293.66, 392.00, 246.94
+                    ];
+
+                    let noteIndex = 0;
+
+                    function playNextBeat() {
+                        if (!soundEnabled || !isAnimating) return;
+
+                        const now = audioCtx.currentTime;
+                        
+                        // メロディ音（明るい矩形波＋フィルター風減衰）
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(melody[noteIndex], now);
+
+                        gain.gain.setValueAtTime(0.09, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.14);
+
+                        // ベース音（低音でリズムを支える）
+                        const bassOsc = audioCtx.createOscillator();
+                        const bassGain = audioCtx.createGain();
+                        bassOsc.type = 'sine';
+                        bassOsc.frequency.setValueAtTime(bassLine[noteIndex], now);
+
+                        bassGain.gain.setValueAtTime(0.08, now);
+                        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                        bassOsc.connect(bassGain);
+                        bassGain.connect(audioCtx.destination);
+                        bassOsc.start(now);
+                        bassOsc.stop(now + 0.15);
+
+                        noteIndex = (noteIndex + 1) % melody.length;
+                    }
+
+                    playNextBeat();
+                    bgmTimer = setInterval(playNextBeat, 145);
+                } catch (e) {}
+            }
+
+            /**
+             * 抽選中のBGMを停止する
+             */
+            function stopRouletteBGM() {
+                if (bgmTimer) {
+                    clearInterval(bgmTimer);
+                    bgmTimer = null;
+                }
+            }
+
+            // 当選決定時の華やかな和音（ファンファーレ風）
+            function playFanfareSound() {
+                if (!soundEnabled) return;
+                try {
+                    initAudio();
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        
+                        const startTime = audioCtx.currentTime + (idx * 0.08);
+                        osc.frequency.setValueAtTime(freq, startTime);
+                        
+                        gain.gain.setValueAtTime(0.14, startTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.55);
+
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(startTime);
+                        osc.stop(startTime + 0.55);
+                    });
+                } catch (e) {}
+            }
+
+            /**
+             * 円盤ルーレットの描画処理
+             */
+            function drawRoulette() {
+                const width = wheelCanvas.width;
+                const height = wheelCanvas.height;
+                const centerX = width / 2;
+                const centerY = height / 2;
+                const radius = width / 2 - 12;
+                const numSegments = candidates.length;
+                const arcSize = (Math.PI * 2) / numSegments;
+
+                wheelCtx.clearRect(0, 0, width, height);
+
+                // 外枠の装飾リング
+                wheelCtx.beginPath();
+                wheelCtx.arc(centerX, centerY, radius + 8, 0, Math.PI * 2);
+                wheelCtx.fillStyle = '#1e293b';
+                wheelCtx.fill();
+
+                candidates.forEach((person, i) => {
+                    const startAngle = currentRotation + i * arcSize;
+                    const endAngle = startAngle + arcSize;
+                    const isSelected = person.order !== null;
+
+                    // セグメント（扇形）の描画
+                    wheelCtx.beginPath();
+                    wheelCtx.moveTo(centerX, centerY);
+                    wheelCtx.arc(centerX, centerY, radius, startAngle, endAngle);
+                    wheelCtx.closePath();
+
+                    // 選出済みの人は落ち着いたグレーに、未選出は鮮やかなカラーに
+                    wheelCtx.fillStyle = isSelected ? '#cbd5e1' : person.color;
+                    wheelCtx.fill();
+
+                    // 区切り線
+                    wheelCtx.lineWidth = 4;
+                    wheelCtx.strokeStyle = '#ffffff';
+                    wheelCtx.stroke();
+
+                    // テキスト描画（扇形の中央角度に合わせて回転）
+                    wheelCtx.save();
+                    wheelCtx.translate(centerX, centerY);
+                    wheelCtx.rotate(startAngle + arcSize / 2);
+                    wheelCtx.textAlign = 'right';
+                    wheelCtx.textBaseline = 'middle';
+
+                    // 候補者名
+                    wheelCtx.font = 'bold 34px "M PLUS Rounded 1c", sans-serif';
+                    wheelCtx.fillStyle = isSelected ? '#64748b' : '#ffffff';
+                    wheelCtx.fillText(person.name, radius - 36, 0);
+
+                    // すでに選出済みの場合は順位バッジを内側に表示
+                    if (isSelected) {
+                        wheelCtx.font = 'bold 22px "M PLUS Rounded 1c", sans-serif';
+                        wheelCtx.fillStyle = '#475569';
+                        wheelCtx.fillText(`(${person.order}番)`, radius - 145, 0);
+                    }
+
+                    wheelCtx.restore();
+
+                    // 外周のピン（釘）装飾
+                    const pinX = centerX + Math.cos(startAngle) * (radius - 10);
+                    const pinY = centerY + Math.sin(startAngle) * (radius - 10);
+                    wheelCtx.beginPath();
+                    wheelCtx.arc(pinX, pinY, 5, 0, Math.PI * 2);
+                    wheelCtx.fillStyle = '#f8fafc';
+                    wheelCtx.fill();
+                });
+
+                // ルーレット中央のキャップ
+                wheelCtx.beginPath();
+                wheelCtx.arc(centerX, centerY, 44, 0, Math.PI * 2);
+                wheelCtx.fillStyle = '#ffffff';
+                wheelCtx.fill();
+                wheelCtx.lineWidth = 5;
+                wheelCtx.strokeStyle = '#e2e8f0';
+                wheelCtx.stroke();
+
+                wheelCtx.beginPath();
+                wheelCtx.arc(centerX, centerY, 18, 0, Math.PI * 2);
+                wheelCtx.fillStyle = '#4f46e5';
+                wheelCtx.fill();
+            }
+
+            /**
+             * 紙吹雪（Confetti）パーティクルシステム
+             */
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            let confettiAnimId = null;
+
+            function resizeCanvas() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            function launchConfetti() {
+                const colors = ['#4f46e5', '#f59e0b', '#10b981', '#ec4899', '#06b6d4', '#8b5cf6'];
+                for (let i = 0; i < 85; i++) {
+                    particles.push({
+                        x: canvas.width / 2 + (Math.random() - 0.5) * 140,
+                        y: canvas.height / 2 - 40,
+                        vx: (Math.random() - 0.5) * 18,
+                        vy: (Math.random() - 0.8) * 18 - 4,
+                        size: Math.random() * 8 + 6,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        rotation: Math.random() * 360,
+                        rotationSpeed: (Math.random() - 0.5) * 12,
+                        gravity: 0.45,
+                        drag: 0.96,
+                        opacity: 1
+                    });
+                }
+                if (!confettiAnimId) {
+                    updateConfetti();
+                }
+            }
+
+            function updateConfetti() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.vx *= p.drag;
+                    p.vy *= p.drag;
+                    p.vy += p.gravity;
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rotation += p.rotationSpeed;
+                    p.opacity -= 0.012;
+
+                    if (p.opacity <= 0 || p.y > canvas.height + 20) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.globalAlpha = Math.max(0, p.opacity);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                }
+
+                if (particles.length > 0) {
+                    confettiAnimId = requestAnimationFrame(updateConfetti);
+                } else {
+                    confettiAnimId = null;
+                }
+            }
+
+            /**
+             * 5名の候補者を生成して初期化
+             */
+            function initializeCandidates() {
+                stopRouletteBGM();
+                const shuffled = [...SURNAME_POOL].sort(() => Math.random() - 0.5);
+                const selectedNames = shuffled.slice(0, 5);
+
+                candidates = selectedNames.map((name, index) => ({
+                    id: index + 1,
+                    index: index,
+                    name: name,
+                    order: null,
+                    color: WHEEL_COLORS[index % WHEEL_COLORS.length]
+                }));
+
+                remainingPool = [...candidates];
+                currentOrder = 0;
+                isAnimating = false;
+                currentRotation = 0;
+
+                // UIリセット
+                stageEl.className = 'stage-wrapper';
+                orderLabelEl.textContent = 'ボタンを押してルーレットを回そう！';
+                presenterDisplayEl.className = 'presenter-name';
+                presenterDisplayEl.innerHTML = '準備完了';
+                
+                pickBtn.disabled = false;
+                pickBtn.innerHTML = '<span>🎯 ルーレットを回す</span>';
+                
+                drawRoulette();
+                renderCandidateList();
+            }
+
+            /**
+             * 候補者リストの描画更新
+             */
+            function renderCandidateList() {
+                candidateListEl.innerHTML = '';
+                
+                candidates.forEach(person => {
+                    const li = document.createElement('li');
+                    li.className = `candidate-card ${person.order !== null ? 'selected' : ''}`;
+                    
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'candidate-name';
+                    nameSpan.textContent = `${person.name} さん`;
+
+                    const badgeSpan = document.createElement('span');
+                    badgeSpan.className = 'order-badge';
+                    badgeSpan.textContent = person.order !== null ? `${person.order}` : '-';
+
+                    li.appendChild(nameSpan);
+                    li.appendChild(badgeSpan);
+                    candidateListEl.appendChild(li);
+                });
+
+                remainingCountEl.textContent = `残り ${remainingPool.length} 名`;
+            }
+
+            /**
+             * 次の発表者をランダムに選出し、ルーレット回転アニメーションを実行
+             */
+            function pickNextPresenter() {
+                if (isAnimating || remainingPool.length === 0) return;
+
+                isAnimating = true;
+                pickBtn.disabled = true;
+                resetBtn.disabled = true;
+
+                currentOrder++;
+
+                // 未選出プールから当選者をランダムに1名決定
+                const winnerPoolIdx = Math.floor(Math.random() * remainingPool.length);
+                const winner = remainingPool[winnerPoolIdx];
+                remainingPool.splice(winnerPoolIdx, 1);
+
+                // ステージを抽選中モードへ切り替え
+                stageEl.className = 'stage-wrapper rolling';
+                orderLabelEl.textContent = `🎵 第 ${currentOrder} 番目の発表者を選出中...`;
+                presenterDisplayEl.className = 'presenter-name';
+                presenterDisplayEl.innerHTML = '抽選中...';
+
+                // 抽選中のBGM音楽スタート
+                startRouletteBGM();
+
+                // ルーレット回転計算
+                // Canvasの0ラジアンは右(3時方向)、上部の矢印は -Math.PI / 2 (12時方向)
+                const numSegments = candidates.length;
+                const arcSize = (Math.PI * 2) / numSegments;
+                
+                // 当選者のセグメント内のランダムな位置（端すぎないよう中央付近±30%に調整）
+                const randomOffsetWithinSlice = (0.2 + Math.random() * 0.6) * arcSize;
+                const targetSliceAngle = winner.index * arcSize + randomOffsetWithinSlice;
+
+                // 矢印(-PI/2)の位置に targetSliceAngle が来るための目標角度
+                const pointerAngle = -Math.PI / 2;
+                let desiredFinalMod = (pointerAngle - targetSliceAngle) % (Math.PI * 2);
+                if (desiredFinalMod < 0) desiredFinalMod += Math.PI * 2;
+
+                const currentMod = currentRotation % (Math.PI * 2);
+                let deltaAngle = desiredFinalMod - currentMod;
+                if (deltaAngle < 0) deltaAngle += Math.PI * 2;
+
+                // 最低でも5〜7回転させてから目標位置にピタリと止める
+                const extraSpins = (remainingPool.length === 0 ? 4 : 6) * Math.PI * 2;
+                const startRotation = currentRotation;
+                const targetRotation = startRotation + extraSpins + deltaAngle;
+
+                // アニメーション時間（ミリ秒）
+                const duration = remainingPool.length === 0 ? 2800 : 3800;
+                const startTime = performance.now();
+                let lastSegmentIndex = -1;
+
+                // イージング関数（最初は速く、終盤にかけて滑らかに減速：easeOutQuart）
+                function easeOutQuart(t) {
+                    return 1 - Math.pow(1 - t, 4);
+                }
+
+                function animateWheel(now) {
+                    const elapsed = now - startTime;
+                    const progress = Math.min(elapsed / duration, 1);
+                    const easedProgress = easeOutQuart(progress);
+
+                    currentRotation = startRotation + (targetRotation - startRotation) * easedProgress;
+                    drawRoulette();
+
+                    // 針が境界線を通過したタイミングでポインターを弾くアニメーション
+                    const normalizedAngle = ((pointerAngle - currentRotation) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+                    const currentSegmentIndex = Math.floor(normalizedAngle / arcSize);
+                    if (currentSegmentIndex !== lastSegmentIndex) {
+                        lastSegmentIndex = currentSegmentIndex;
+                        pointerEl.classList.remove('pointer-tick');
+                        void pointerEl.offsetWidth;
+                        pointerEl.classList.add('pointer-tick');
+                    }
+
+                    if (progress < 1) {
+                        requestAnimationFrame(animateWheel);
+                    } else {
+                        currentRotation = targetRotation % (Math.PI * 2);
+                        drawRoulette();
+                        finalizeSelection(winner);
+                    }
+                }
+
+                requestAnimationFrame(animateWheel);
+            }
+
+            /**
+             * 選出確定時の表示とエフェクト処理
+             */
+            function finalizeSelection(winner) {
+                // 抽選中BGMを停止し、ファンファーレを鳴らす
+                stopRouletteBGM();
+                playFanfareSound();
+
+                winner.order = currentOrder;
+
+                // ステージを当選モードへ変更
+                stageEl.className = 'stage-wrapper winner';
+                orderLabelEl.textContent = `🎉 第 ${currentOrder} 番目の発表者 🎉`;
+                
+                presenterDisplayEl.className = 'presenter-name';
+                void presenterDisplayEl.offsetWidth;
+                presenterDisplayEl.innerHTML = `${winner.name}<span class="honorific">さん</span>`;
+                presenterDisplayEl.classList.add('animate-pop');
+
+                // ルーレット盤面を再描画（当選者をグレーアウト＆順位表示）
+                drawRoulette();
+                launchConfetti();
+                renderCandidateList();
+
+                isAnimating = false;
+                resetBtn.disabled = false;
+
+                if (remainingPool.length === 0) {
+                    pickBtn.disabled = true;
+                    pickBtn.innerHTML = '<span>✨ 全員選出完了！</span>';
+                } else {
+                    pickBtn.disabled = false;
+                    pickBtn.innerHTML = '<span>🎯 次の人を選出</span>';
+                }
+            }
+
+            // イベントリスナー登録
+            pickBtn.addEventListener('click', pickNextPresenter);
+            
+            resetBtn.addEventListener('click', () => {
+                if (isAnimating) return;
+                initializeCandidates();
+            });
+
+            soundBtn.addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+                soundBtn.title = soundEnabled ? '音楽・効果音: オン' : '音楽・効果音: オフ';
+                
+                // 回転中にミュート切り替えされた場合の即時反映
+                if (!soundEnabled) {
+                    stopRouletteBGM();
+                } else if (isAnimating) {
+                    startRouletteBGM();
+                }
+            });
+
+            // ページ読み込み時に初期化
+            window.addEventListener('DOMContentLoaded', initializeCandidates);
+        })();
+    </script>
+</body>
+</html>
